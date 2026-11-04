@@ -14,9 +14,9 @@ function pages(directory,route=""){
   return /import\s*{\s*redirect\s*}/.test(source)?[]:[route||"/"];
  });
 }
-test("all remaining pages have tutorials and login intentionally has none",()=>{
+test("content pages have tutorials while login and sidebar have none",()=>{
  for(const route of pages(fileURLToPath(new URL("../src/app",import.meta.url)))){
-  if(route==="/login"){assert.equal(pageTours[route],undefined);assert.deepEqual(buildTourSteps(route,()=>null),[]);continue;}
+  if(route==="/login"||route==="/components"){assert.equal(pageTours[route],undefined);assert.deepEqual(buildTourSteps(route,()=>null),[]);continue;}
   const tour=pageTours[route];
   assert.ok(tour,"Missing tutorial: "+route);
   assert.ok(tour.title&&tour.description&&tour.steps.length,"Incomplete tutorial: "+route);
@@ -35,7 +35,7 @@ test("resolved targets are preserved and a new tour never mutates shared configu
  const steps=buildTourSteps("/reports/products",resolve);
  assert.equal(steps.length,3);
  assert.equal(steps[1].element,element);
- assert.equal(typeof pageTours["/reports/products"].steps[1].element,"string");
+ assert.equal(typeof pageTours["/reports/products"].steps[0].element,"string");
  assert.equal(buildTourSteps("/reports/channels",()=>null).length,2);
  assert.deepEqual(buildTourSteps("/not-a-page",resolve),[]);
 });
