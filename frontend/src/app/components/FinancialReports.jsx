@@ -97,6 +97,8 @@ export default function FinancialReports({refreshToken,mode="products"}) {
       <p>{report.cancelled} pedido(s) cancelado(s) excluído(s) no período. {report.totals.pending} pedido(s) com cálculo pendente. Totais com pendências são parciais. Valores por produto distribuem faturamento, impostos e taxa percentual proporcionalmente ao valor dos itens; taxa fixa por quantidade. Custos vêm do cálculo salvo. Pedidos antigos sem custos por item precisam ser recalculados pelo botão “Recalcular todos os pedidos”.</p>
       {mode!=="products"&&<SummaryTable title="Lucro por canal" groups={report.channels}/>}
       {mode!=="channels"&&<SummaryTable title="Vendas por produto" groups={report.products}/>}
+
+      
       <h3>Detalhamento dos itens vendidos</h3>
       <TableFilters search={itemSearch} setSearch={setItemSearch} sort={itemSort} setSort={setItemSort} label="itens vendidos"/>
       <div className="report-table glass" data-tour="report-items"><table><thead><tr>{["Pedido","Data","Ecommerce","Produto","SKU","Quantidade","Faturamento sem frete","Custos","Taxas","Impostos","Lucro"].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
