@@ -15,6 +15,12 @@ export default function EcommercePage() {
     fixed_rate: ""
   });
   const [error, setError] = useState("");
+  const [ruleEcommerce, setRuleEcommerce] = useState(null);
+  const [feeRules, setFeeRules] = useState([]);
+  const [editingRuleId, setEditingRuleId] = useState(null);
+  const emptyRule = { name: "", minPrice: "", maxPrice: "", minWeightGrams: "", maxWeightGrams: "", rate: "", fixedRate: "", priority: "0" };
+  const [ruleDraft, setRuleDraft] = useState(emptyRule);
+  const [ruleError, setRuleError] = useState("");
 
   useEffect(() => { fetchEcommerces(); }, []);
 
@@ -86,6 +92,43 @@ export default function EcommercePage() {
     fetchEcommerces();
   };
 
+  const openRules = async (ecommerce) => {
+    setRuleEcommerce(ecommerce); setRuleError(""); setEditingRuleId(null);
+    try {
+      const response = await authFetch(`/ecommerce/${ecommerce.id}/fee-rules`);
+      if (!response.ok) throw new Error(await response.text());
+      const rules = await response.json(); setFeeRules(rules);
+      setRuleDraft({ ...emptyRule, priority: String(rules.length) });
+    } catch (err) { setRuleError(err.message || "Nao foi possivel carregar as regras."); }
+  };
+
+  const saveRule = async (event) => {
+    event.preventDefault(); setRuleError("");
+    const body = Object.fromEntries(Object.entries(ruleDraft).map(([key, value]) => [key,
+      key === "name" ? value : value === "" ? null : ["minWeightGrams", "maxWeightGrams", "priority"].includes(key) ? Number.parseInt(value, 10) : Number(value)]));
+    try {
+      const response = await authFetch(`/ecommerce/${ruleEcommerce.id}/fee-rules${editingRuleId ? `/${editingRuleId}` : ""}`, { method: editingRuleId ? "PUT" : "POST", body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      const saved = await response.json();
+      setFeeRules(current => (editingRuleId ? current.map(rule => rule.id === saved.id ? saved : rule) : [...current, saved]).sort((a, b) => a.priority - b.priority || a.id - b.id));
+      setEditingRuleId(null); setRuleDraft({ ...emptyRule, priority: String(feeRules.length + (editingRuleId ? 0 : 1)) });
+    } catch (err) { setRuleError(err.message || "Nao foi possivel salvar a regra."); }
+  };
+
+  const editRule = (rule) => {
+    setEditingRuleId(rule.id);
+    setRuleDraft(Object.fromEntries(Object.keys(emptyRule).map(key => [key, rule[key] ?? ""])));
+  };
+
+  const deleteRule = async (id) => {
+    try {
+      const response = await authFetch(`/ecommerce/${ruleEcommerce.id}/fee-rules/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error(await response.text());
+      setFeeRules(current => current.filter(rule => rule.id !== id));
+      if (editingRuleId === id) { setEditingRuleId(null); setRuleDraft(emptyRule); }
+    } catch (err) { setRuleError(err.message || "Nao foi possivel excluir a regra."); }
+  };
+
   return (
     <div className="dashboard-layout">
       <Sidebar />
@@ -114,6 +157,7 @@ export default function EcommercePage() {
               <thead>
                 <tr>
                   <th>ID</th>
+                  <th>Regras de taxa</th>
                   <th>Nome</th>
                   <th>Taxa(Percentual)</th>
                   <th>Taxa Fixa</th>
@@ -124,6 +168,7 @@ export default function EcommercePage() {
                 {ecommerces.map((e) => (
                   <tr key={e.id}>
                     <td style={{ color: "var(--text-muted)" }}>#{e.id}</td>
+                    <td><button className="btn-edit" onClick={() => openRules(e)}>Configurar regras</button></td>
                     <td><strong>{e.name}</strong></td>
                     <td><strong>{e.rate}</strong></td>
                     <td><strong>{e.fixed_rate}</strong></td>
@@ -139,6 +184,25 @@ export default function EcommercePage() {
             </table>
           </div>
         </section>
+        {ruleEcommerce && <section className="content-section glass animate-fade-in fee-rules-panel">
+          <div className="section-header"><div><h2>Regras de taxa: {ruleEcommerce.name}</h2><p>As regras são avaliadas por prioridade (menor número primeiro). Os limites incluem os valores inicial e final.</p></div><button className="btn-cancel" onClick={() => setRuleEcommerce(null)}>Fechar</button></div>
+          <form className="fee-rule-form" onSubmit={saveRule}>
+            <div className="form-group"><label>Nome da regra</label><input required value={ruleDraft.name} onChange={e => setRuleDraft({ ...ruleDraft, name: e.target.value })} /></div>
+            <div className="form-group"><label>Preço mínimo (R$)</label><input type="number" min="0" step="0.01" value={ruleDraft.minPrice} onChange={e => setRuleDraft({ ...ruleDraft, minPrice: e.target.value })} /></div>
+            <div className="form-group"><label>Preço máximo (R$)</label><input type="number" min="0" step="0.01" value={ruleDraft.maxPrice} onChange={e => setRuleDraft({ ...ruleDraft, maxPrice: e.target.value })} /></div>
+            <div className="form-group"><label>Peso mínimo (g)</label><input type="number" min="0" step="1" value={ruleDraft.minWeightGrams} onChange={e => setRuleDraft({ ...ruleDraft, minWeightGrams: e.target.value })} /></div>
+            <div className="form-group"><label>Peso máximo (g)</label><input type="number" min="0" step="1" value={ruleDraft.maxWeightGrams} onChange={e => setRuleDraft({ ...ruleDraft, maxWeightGrams: e.target.value })} /></div>
+            <div className="form-group"><label>Taxa percentual (%)</label><input required type="number" min="0" step="0.01" value={ruleDraft.rate} onChange={e => setRuleDraft({ ...ruleDraft, rate: e.target.value })} /></div>
+            <div className="form-group"><label>Taxa fixa por unidade (R$)</label><input required type="number" min="0" step="0.01" value={ruleDraft.fixedRate} onChange={e => setRuleDraft({ ...ruleDraft, fixedRate: e.target.value })} /></div>
+            <div className="form-group"><label>Prioridade</label><input required type="number" min="0" step="1" value={ruleDraft.priority} onChange={e => setRuleDraft({ ...ruleDraft, priority: e.target.value })} /></div>
+            <div className="fee-rule-actions"><button className="btn-primary" type="submit">{editingRuleId ? "Salvar regra" : "Adicionar regra"}</button>{editingRuleId && <button className="btn-cancel" type="button" onClick={() => { setEditingRuleId(null); setRuleDraft(emptyRule); }}>Cancelar edição</button>}</div>
+          </form>
+          {ruleError && <p className="error-message">{ruleError}</p>}
+          <div className="table-responsive"><table><thead><tr><th>Prioridade</th><th>Regra</th><th>Condições</th><th>Cobrança</th><th>Ações</th></tr></thead><tbody>
+            {feeRules.map(rule => <tr key={rule.id}><td>{rule.priority}</td><td>{rule.name}</td><td>{rule.minPrice ?? "*"} a {rule.maxPrice ?? "*"} R$; {rule.minWeightGrams ?? "*"} a {rule.maxWeightGrams ?? "*"} g</td><td>{rule.rate}% + R$ {Number(rule.fixedRate).toFixed(2)} / unidade</td><td><div className="action-buttons"><button className="btn-edit" onClick={() => editRule(rule)}>Editar</button><button className="btn-delete" onClick={() => deleteRule(rule.id)}>Excluir</button></div></td></tr>)}
+            {!feeRules.length && <tr><td colSpan="5">Sem regras. O cálculo usa as taxas base do ecommerce.</td></tr>}
+          </tbody></table></div>
+        </section>}
       </main>
 
       {isModalOpen && (

@@ -33,6 +33,22 @@ CREATE TABLE IF NOT EXISTS ecommerce (
     CONSTRAINT fk_ecommerce_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS ecommerce_fee_rule (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    ecommerce_id BIGINT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    min_price DECIMAL(12,2) NULL,
+    max_price DECIMAL(12,2) NULL,
+    min_weight_grams INT NULL,
+    max_weight_grams INT NULL,
+    rate DECIMAL(7,4) NOT NULL,
+    fixed_rate DECIMAL(12,2) NOT NULL,
+    priority INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_ecommerce_fee_rule_ecommerce_priority (ecommerce_id, priority),
+    CONSTRAINT fk_ecommerce_fee_rule_ecommerce FOREIGN KEY (ecommerce_id) REFERENCES ecommerce (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS `product` (
     id BIGINT NOT NULL AUTO_INCREMENT,
     name VARCHAR(255) NULL,
@@ -40,6 +56,7 @@ CREATE TABLE IF NOT EXISTS `product` (
     id_olist VARCHAR(255) NULL,
     cost FLOAT NULL,
     quantity INT NULL,
+    weight_grams INT NULL,
     ecommerce_id BIGINT NULL,
     PRIMARY KEY (id),
     KEY idx_product_ecommerce_id (ecommerce_id),

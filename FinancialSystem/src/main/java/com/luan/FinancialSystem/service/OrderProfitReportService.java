@@ -33,6 +33,7 @@ public class OrderProfitReportService {
     private final ProductRepository productRepository;
     private final EcommerceRepository ecommerceRepository;
     private final PolicySettingRepository policySettingRepository;
+    private final EcommerceFeeCalculator feeCalculator;
     private final Map<Long, ReportStatus> jobs = new ConcurrentHashMap<>();
 
     public OrderProfitReportService(OlistClient olistClient,
@@ -40,13 +41,15 @@ public class OrderProfitReportService {
                                     UserRepository userRepository,
                                     ProductRepository productRepository,
                                     EcommerceRepository ecommerceRepository,
-                                    PolicySettingRepository policySettingRepository) {
+                                    PolicySettingRepository policySettingRepository,
+                                    EcommerceFeeCalculator feeCalculator) {
         this.olistClient = olistClient;
         this.authenticatedUserService = authenticatedUserService;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.ecommerceRepository = ecommerceRepository;
         this.policySettingRepository = policySettingRepository;
+        this.feeCalculator = feeCalculator;
     }
 
     public ReportStatus start(LocalDate startDate, LocalDate endDate, Long productEcommerceId) {
@@ -60,9 +63,6 @@ public class OrderProfitReportService {
         Ecommerce productEcommerce = ecommerceRepository.findById(productEcommerceId)
                 .filter(item -> item.getUser().getId().equals(authenticated.getId()))
                 .orElseThrow(() -> new IllegalArgumentException("Ecommerce dos produtos nao encontrado."));
-        if (productEcommerce.getRate() == null || productEcommerce.getFixed_rate() == null) {
-            throw new IllegalArgumentException("Cadastre as taxas percentual e fixa do ecommerce antes de gerar o relatorio.");
-        }
         ReportStatus current = jobs.get(authenticated.getId());
         if (current != null && current.running) return current;
 
@@ -123,6 +123,7 @@ public class OrderProfitReportService {
         BigDecimal productCosts = BigDecimal.ZERO;
         int units = 0;
         List<String> productNames = new ArrayList<>();
+        List<EcommerceFeeCalculator.Item> feeItems = new ArrayList<>();
 
         for (OlistPedidoItem item : order.itens() == null ? List.<OlistPedidoItem>of() : order.itens()) {
             if (item == null || item.produto() == null || item.produto().id() == null) continue;
@@ -130,6 +131,7 @@ public class OrderProfitReportService {
             BigDecimal unitPrice = decimal(item.valorUnitario());
             BigDecimal lineGross = unitPrice.multiply(BigDecimal.valueOf(quantity));
             Product product = getOrCreateProduct(item, ecommerce, user, unitPrice);
+            feeItems.add(new EcommerceFeeCalculator.Item(product.getName(), unitPrice, BigDecimal.valueOf(quantity), product.getWeightGrams()));
             gross = gross.add(lineGross);
             productCosts = productCosts.add(decimal(product.getCost()).multiply(BigDecimal.valueOf(quantity)));
             units += quantity;
@@ -137,8 +139,9 @@ public class OrderProfitReportService {
         }
 
         BigDecimal discount = decimal(order.valorDesconto());
-        BigDecimal marketplaceRate = gross.multiply(decimal(ecommerce.getRate())).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal marketplaceFixed = decimal(ecommerce.getFixed_rate()).multiply(BigDecimal.valueOf(units));
+        EcommerceFeeCalculator.Fee fee = feeCalculator.calculate(ecommerce, gross, BigDecimal.valueOf(units), feeItems);
+        BigDecimal marketplaceRate = fee.percentage();
+        BigDecimal marketplaceFixed = fee.fixed();
         BigDecimal tax = gross.multiply(taxRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         BigDecimal net = gross.subtract(discount).subtract(productCosts).subtract(marketplaceRate).subtract(marketplaceFixed).subtract(tax);
 

@@ -18,6 +18,8 @@ public class Product
     private String id_olist;
     private Float cost;
     private Integer quantity;
+    @Column(name = "weight_grams")
+    private Integer weightGrams;
 
     @ManyToOne
     @JoinColumn(name = "ecommerce_id")

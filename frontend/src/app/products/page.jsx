@@ -13,6 +13,7 @@ const productColumns = [
   { key: "cost", label: "Custo" },
   { key: "margin", label: "Margem" },
   { key: "quantity", label: "Quantidade" },
+  { key: "weightGrams", label: "Peso (g)" },
   { key: "id_olist", label: "ID Olist" },
   { key: "ecommerce", label: "Ecommerce" },
 ];
@@ -38,6 +39,7 @@ export default function ProductsPage() {
     maxValue: "",
   });
   const [error, setError] = useState("");
+  const [weightDrafts, setWeightDrafts] = useState({});
   const [importingTiny, setImportingTiny] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [stockStatus, setStockStatus] = useState(null);
@@ -92,6 +94,22 @@ export default function ProductsPage() {
     } catch (err) {
       console.error("Erro ao deletar produto:", err);
     }
+  };
+
+  const saveWeight = async (product) => {
+    const value = weightDrafts[product.id] ?? product.weightGrams ?? "";
+    if (value !== "" && (!Number.isInteger(Number(value)) || Number(value) < 0)) {
+      setError("O peso deve ser um número inteiro de gramas maior ou igual a zero."); return;
+    }
+    try {
+      const response = await authFetch(`/product/update?id=${product.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ ...product, weightGrams: value === "" ? null : Number(value), ecommerce: { id: product.ecommerce?.id } }),
+      });
+      if (!response.ok) throw new Error("Nao foi possivel salvar o peso do produto.");
+      setError(""); setWeightDrafts(current => { const next = { ...current }; delete next[product.id]; return next; });
+      await fetchProducts();
+    } catch (err) { setError(err.message || "Erro ao salvar o peso do produto."); }
   };
 
   async function monitorTinyStock(initialStatus, monitorId) {
@@ -322,6 +340,7 @@ export default function ProductsPage() {
                   {isColumnVisible("cost") && <th>Custo</th>}
                   {isColumnVisible("margin") && <th>Margem</th>}
                   {isColumnVisible("quantity") && <th>Quantidade</th>}
+                  {isColumnVisible("weightGrams") && <th>Peso (g)</th>}
                   {isColumnVisible("id_olist") && <th>ID Olist</th>}
                   {isColumnVisible("ecommerce") && <th>Ecommerce</th>}
                   <th>Ações</th>
@@ -352,6 +371,7 @@ export default function ProductsPage() {
                         </td>
                       )}
                       {isColumnVisible("quantity") && <td>{p.quantity ?? "-"}</td>}
+                      {isColumnVisible("weightGrams") && <td><div className="product-weight-edit"><input aria-label={`Peso de ${p.name} em gramas`} type="number" min="0" step="1" value={weightDrafts[p.id] ?? p.weightGrams ?? ""} onChange={event => setWeightDrafts(current => ({ ...current, [p.id]: event.target.value }))} placeholder="g" /><button className="btn-edit" type="button" onClick={() => saveWeight(p)}>Salvar</button></div></td>}
                       {isColumnVisible("id_olist") && <td style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{p.id_olist || "-"}</td>}
                       {isColumnVisible("ecommerce") && <td><span className="badge">{p.ecommerce?.name || "-"}</span></td>}
                       <td>

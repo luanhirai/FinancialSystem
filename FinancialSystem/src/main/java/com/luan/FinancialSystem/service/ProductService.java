@@ -23,11 +23,13 @@ public class ProductService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Loja não encontrada."));
     }
     public Product create(Product product) {
+        validateWeight(product.getWeightGrams());
         product.setId(null);
         product.setEcommerce(ownedEcommerce(product.getEcommerce()));
         return repository.save(product);
     }
     public Product update(Product updated) {
+        validateWeight(updated.getWeightGrams());
         Product product = findById(updated.getId());
         product.setEcommerce(ownedEcommerce(updated.getEcommerce()));
         product.setName(updated.getName());
@@ -35,6 +37,7 @@ public class ProductService {
         product.setCost(updated.getCost());
         product.setQuantity(updated.getQuantity());
         product.setId_olist(updated.getId_olist());
+        product.setWeightGrams(updated.getWeightGrams());
         return repository.save(product);
     }
     public List<Product> list() {
@@ -48,5 +51,10 @@ public class ProductService {
         Product product = findById(id);
         repository.delete(product);
         return product;
+    }
+
+    private void validateWeight(Integer weightGrams) {
+        if (weightGrams != null && weightGrams < 0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O peso nao pode ser negativo.");
     }
 }
